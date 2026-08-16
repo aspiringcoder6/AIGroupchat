@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../lib/prisma.js'
-import { isCatalogModel } from '../llm/model-catalog.js'
+import { isCatalogModel, isModelProvider } from '../llm/model-catalog.js'
 import { HttpError } from '../middleware/errors.js'
 
 const router = Router()
@@ -60,7 +60,7 @@ router.patch('/:characterId', async (request, response) => {
   const targetProvider = input.provider ?? existing.provider
   const targetModel = input.model ?? existing.model
   const keepsLegacyModel = targetProvider === existing.provider && targetModel === existing.model
-  if (!keepsLegacyModel && !isCatalogModel(targetProvider, targetModel)) {
+  if (!keepsLegacyModel && (!isModelProvider(targetProvider) || !isCatalogModel(targetProvider, targetModel))) {
     throw new HttpError(400, 'Model không nằm trong danh sách đang hỗ trợ của provider đã chọn.')
   }
 

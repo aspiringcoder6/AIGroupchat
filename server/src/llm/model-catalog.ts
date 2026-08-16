@@ -136,6 +136,10 @@ export const MODEL_CATALOG_SOURCES = [
   { provider: 'GOOGLE' as const, label: 'Gemini API Pricing', url: 'https://ai.google.dev/gemini-api/docs/pricing' },
 ]
 
+export function isModelProvider(provider: string): provider is ModelProvider {
+  return provider === 'GROQ' || provider === 'GOOGLE'
+}
+
 export function isCatalogModel(provider: ModelProvider, modelId: string) {
   return MODEL_CATALOG.some((model) => model.provider === provider && model.id === modelId)
 }
