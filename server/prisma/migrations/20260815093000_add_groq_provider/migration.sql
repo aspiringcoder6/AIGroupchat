@@ -1,0 +1,2 @@
+-- AddEnumValue
+ALTER TYPE "ApiProvider" ADD VALUE IF NOT EXISTS 'GROQ';

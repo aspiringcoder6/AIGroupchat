@@ -1,0 +1,367 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ApiProvider {
+  OPENAI
+  GROQ
+  GOOGLE
+}
+
+enum CharacterVisibility {
+  PRIVATE
+  UNLISTED
+  PUBLIC
+}
+
+enum RoomMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum OrchestrationMode {
+  MANUAL
+  NATURAL
+  ROUND_ROBIN
+  MODERATOR
+}
+
+enum ChatReplyStyle {
+  COMPACT
+  NATURAL
+  QUICK
+  DETAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum MessageStatus {
+  PENDING
+  STREAMING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+enum RunTrigger {
+  USER_MESSAGE
+  DIRECT_MENTION
+  AGENT_REPLY
+  AUTO_FOLLOWUP
+  MODERATOR
+}
+
+enum NotificationType {
+  AI_REPLY_DELAYED
+  AI_REPLY_COMPLETED
+  AI_REPLY_FAILED
+  ROOM_INVITE
+  SYSTEM
+}
+
+model User {
+  id          String   @id @default(uuid()) @db.Uuid
+  email       String   @unique @db.VarChar(320)
+  displayName String   @db.VarChar(100)
+  avatarUrl   String?  @db.Text
+  bio         String?  @db.VarChar(1000)
+  locale      String   @default("vi-VN") @db.VarChar(16)
+  timezone    String   @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  role        UserRole @default(USER)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  apiCredentials  ApiCredential[]
+  characters      Character[]
+  roomsOwned      ChatRoom[]        @relation("RoomOwner")
+  roomMemberships RoomMember[]
+  messages        Message[]
+  reactions       MessageReaction[]
+  notifications   Notification[]
+
+  @@index([createdAt])
+  @@map("users")
+}
+
+model ApiCredential {
+  id              String      @id @default(uuid()) @db.Uuid
+  userId          String      @db.Uuid
+  provider        ApiProvider
+  label           String?     @db.VarChar(100)
+  encryptedApiKey String      @db.Text
+  keyHint         String      @db.VarChar(12)
+  isActive        Boolean     @default(true)
+  lastVerifiedAt  DateTime?   @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([userId, isActive])
+  @@map("api_credentials")
+}
+
+model Character {
+  id              String              @id @default(uuid()) @db.Uuid
+  ownerId         String?             @db.Uuid
+  name            String              @db.VarChar(80)
+  initials        String              @db.VarChar(4)
+  role            String              @db.VarChar(120)
+  description     String?             @db.VarChar(1000)
+  systemPrompt    String              @db.Text
+  greeting        String?             @db.Text
+  avatarColor     String              @default("emerald") @db.VarChar(32)
+  provider        ApiProvider
+  model           String              @db.VarChar(100)
+  temperature     Float               @default(0.8)
+  topP            Float               @default(1)
+  maxOutputTokens Int                 @default(1200)
+  visibility      CharacterVisibility @default(PRIVATE)
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
+
+  owner    User?           @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  rooms    RoomCharacter[]
+  messages Message[]
+  runs     AiRun[]
+  roomMemories CharacterMemory[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId, isActive])
+  @@index([visibility, isActive])
+  @@map("characters")
+}
+
+model ChatRoom {
+  id                String            @id @default(uuid()) @db.Uuid
+  ownerId           String            @db.Uuid
+  name              String            @db.VarChar(120)
+  description       String?           @db.VarChar(1000)
+  sharedContext     String?           @db.Text
+  sharedRules       String?           @db.Text
+  sharedKnowledge   String?           @db.Text
+  orchestrationMode OrchestrationMode @default(NATURAL)
+  allowAgentToAgent Boolean           @default(true)
+  maxAgentTurns     Int               @default(4)
+  slowReplyAfterMs  Int               @default(8000)
+  isArchived        Boolean           @default(false)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  owner         User            @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       RoomMember[]
+  characters    RoomCharacter[]
+  messages      Message[]
+  runs          AiRun[]
+  notifications Notification[]
+  memory        RoomMemory?
+  memoryChunks  MemoryChunk[]
+  characterMemories CharacterMemory[]
+
+  @@index([ownerId, updatedAt(sort: Desc)])
+  @@index([isArchived, updatedAt(sort: Desc)])
+  @@map("chat_rooms")
+}
+
+model RoomMemory {
+  roomId                 String   @id @db.Uuid
+  summary                String   @default("") @db.Text
+  facts                  Json     @default("[]")
+  decisions              Json     @default("[]")
+  openQuestions          Json     @default("[]")
+  lastSummarizedSequence Int      @default(0)
+  createdAt              DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([updatedAt(sort: Desc)])
+  @@map("room_memories")
+}
+
+model MemoryChunk {
+  id            String   @id @default(uuid()) @db.Uuid
+  roomId        String   @db.Uuid
+  startSequence Int
+  endSequence   Int
+  summary       String   @db.Text
+  keywords      Json     @default("[]")
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, startSequence, endSequence])
+  @@index([roomId, endSequence(sort: Desc)])
+  @@map("memory_chunks")
+}
+
+model CharacterMemory {
+  roomId                 String   @db.Uuid
+  characterId            String   @db.Uuid
+  summary                String   @default("") @db.Text
+  lastSummarizedSequence Int      @default(0)
+  createdAt              DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+
+  room      ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, characterId])
+  @@index([characterId, updatedAt(sort: Desc)])
+  @@map("character_memories")
+}
+
+model RoomMember {
+  roomId     String         @db.Uuid
+  userId     String         @db.Uuid
+  role       RoomMemberRole @default(MEMBER)
+  joinedAt   DateTime       @default(now()) @db.Timestamptz(3)
+  lastReadAt DateTime?      @db.Timestamptz(3)
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId, lastReadAt])
+  @@map("room_members")
+}
+
+model RoomCharacter {
+  roomId        String         @db.Uuid
+  characterId   String         @db.Uuid
+  position      Int            @default(0)
+  replyWeight   Float          @default(1)
+  followUpChance Float         @default(0.45)
+  replyStyle    ChatReplyStyle @default(NATURAL)
+  isActive      Boolean        @default(true)
+  addedAt       DateTime       @default(now()) @db.Timestamptz(3)
+
+  room      ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, characterId])
+  @@unique([roomId, position])
+  @@index([characterId])
+  @@map("room_characters")
+}
+
+model Message {
+  id                String        @id @default(uuid()) @db.Uuid
+  roomId            String        @db.Uuid
+  authorUserId      String?       @db.Uuid
+  authorCharacterId String?       @db.Uuid
+  parentId          String?       @db.Uuid
+  role              MessageRole
+  content           String        @db.Text
+  status            MessageStatus @default(COMPLETED)
+  sequence          Int
+  metadata          Json?
+  editedAt          DateTime?     @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  room            ChatRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  authorUser      User?             @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  authorCharacter Character?        @relation(fields: [authorCharacterId], references: [id], onDelete: SetNull)
+  parent          Message?          @relation("MessageReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies         Message[]         @relation("MessageReplies")
+  reactions       MessageReaction[]
+  triggeredRuns   AiRun[]           @relation("TriggerMessage")
+  generatedRun    AiRun?            @relation("OutputMessage")
+
+  @@unique([roomId, sequence])
+  @@index([roomId, createdAt(sort: Desc)])
+  @@index([parentId])
+  @@index([authorCharacterId, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model MessageReaction {
+  messageId String   @db.Uuid
+  userId    String   @db.Uuid
+  emoji     String   @db.VarChar(32)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+  @@index([userId])
+  @@map("message_reactions")
+}
+
+model AiRun {
+  id                String      @id @default(uuid()) @db.Uuid
+  roomId            String      @db.Uuid
+  characterId       String      @db.Uuid
+  triggerMessageId  String      @db.Uuid
+  outputMessageId   String?     @unique @db.Uuid
+  trigger           RunTrigger
+  provider          ApiProvider
+  model             String      @db.VarChar(100)
+  status            RunStatus   @default(QUEUED)
+  promptSnapshot    Json?
+  inputTokens       Int?
+  outputTokens      Int?
+  latencyMs         Int?
+  providerRequestId String?     @db.VarChar(255)
+  errorCode         String?     @db.VarChar(100)
+  errorMessage      String?     @db.Text
+  queuedAt          DateTime    @default(now()) @db.Timestamptz(3)
+  startedAt         DateTime?   @db.Timestamptz(3)
+  finishedAt        DateTime?   @db.Timestamptz(3)
+
+  room           ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character      Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  triggerMessage Message   @relation("TriggerMessage", fields: [triggerMessageId], references: [id], onDelete: Cascade)
+  outputMessage  Message?  @relation("OutputMessage", fields: [outputMessageId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, status, queuedAt])
+  @@index([characterId, queuedAt(sort: Desc)])
+  @@map("ai_runs")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  roomId    String?          @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  body      String?          @db.VarChar(1000)
+  metadata  Json?
+  readAt    DateTime?        @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room ChatRoom? @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}

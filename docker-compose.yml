@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: hoi-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hoi_ai
+      POSTGRES_PASSWORD: hoi_ai_local
+      POSTGRES_DB: hoi_ai
+    ports:
+      - "5433:5432"
+    volumes:
+      - hoi_ai_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hoi_ai -d hoi_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  hoi_ai_postgres_data:

@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.local
+*.log
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+ui-*-preview.png
+server/.env
+server/src/generated
+server/dist
